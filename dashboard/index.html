@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Radar Agent — 跨场预测市场雷达</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0b0e14; color: #e5e7eb; font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 32px 20px 48px; }
+  header h1 { font-size: 30px; margin: 0 0 6px; letter-spacing: .5px; }
+  header h1 .radar { color: #34d399; }
+  .sub { color: #94a3b8; font-size: 15px; margin: 0 0 20px; line-height: 1.6; }
+  .meta { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+  .chip { background: #121826; border: 1px solid #1f2937; border-radius: 999px; padding: 6px 12px; font-size: 13px; color: #cbd5e1; }
+  .chip b { color: #fff; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 28px; }
+  .stat { background: #121826; border: 1px solid #1f2937; border-radius: 12px; padding: 14px 16px; }
+  .stat .v { font-size: 26px; font-weight: 700; }
+  .stat .k { color: #94a3b8; font-size: 13px; margin-top: 2px; }
+  section { margin-bottom: 32px; }
+  h2 { font-size: 19px; margin: 0 0 4px; }
+  .sec-note { color: #94a3b8; font-size: 13px; margin: 0 0 14px; line-height: 1.6; }
+  .signal { background: #121826; border: 1px solid #1f2937; border-left: 5px solid #64748b; border-radius: 12px; padding: 18px 20px; margin-bottom: 14px; }
+  .signal.sig-yes { border-left-color: #34d399; }
+  .signal.sig-no { border-left-color: #fb7185; }
+  .signal-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .signal-action { font-size: 18px; font-weight: 800; }
+  .sig-yes .signal-action { color: #34d399; }
+  .sig-no .signal-action { color: #fb7185; }
+  .signal-venue { color: #94a3b8; font-size: 13px; }
+  .tag-archive { background: #1e293b; color: #fbbf24; border-radius: 6px; padding: 2px 8px; font-size: 12px; }
+  .tag-stale { background: #451a03; color: #fdba74; border-radius: 6px; padding: 2px 8px; font-size: 12px; }
+  .signal-question { font-size: 16px; margin: 0 0 14px; line-height: 1.5; }
+  .signal-numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
+  .num { background: #0b0e14; border: 1px solid #1f2937; border-radius: 8px; padding: 10px 12px; }
+  .num-label { display: block; color: #94a3b8; font-size: 12px; margin-bottom: 4px; }
+  .num-value { font-size: 20px; font-weight: 700; }
+  .num-main .num-value { color: #fbbf24; }
+  .signal-rationale { color: #94a3b8; font-size: 13px; line-height: 1.6; margin: 12px 0 0; }
+  .signal-link { margin: 8px 0 0; font-size: 13px; }
+  .signal-link a { color: #60a5fa; text-decoration: none; }
+  .empty { background: #121826; border: 1px dashed #334155; border-radius: 12px; padding: 22px; text-align: center; color: #94a3b8; font-size: 15px; line-height: 1.7; }
+  .empty b { color: #e5e7eb; }
+  table { width: 100%; border-collapse: collapse; background: #121826; border-radius: 12px; overflow: hidden; font-size: 14px; }
+  th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid #1f2937; }
+  th { color: #94a3b8; font-size: 12px; font-weight: 600; background: #0f1522; }
+  tr:last-child td { border-bottom: none; }
+  td.q { line-height: 1.5; }
+  td.price { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  td.fair { color: #fbbf24; font-weight: 600; }
+  td.dev { color: #fb7185; font-weight: 700; }
+  td.muted { color: #64748b; }
+  .method { background: #121826; border: 1px solid #1f2937; border-radius: 12px; padding: 18px 20px; color: #cbd5e1; font-size: 14px; line-height: 1.8; }
+  .method code { background: #0b0e14; border: 1px solid #1f2937; border-radius: 5px; padding: 1px 6px; font-size: 13px; color: #fbbf24; }
+  footer { color: #64748b; font-size: 12px; line-height: 1.7; border-top: 1px solid #1f2937; padding-top: 16px; }
+  .warn { color: #fbbf24; }
+  .ok { color: #34d399; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1><span class="radar">◉</span> Radar Agent <span style="color:#94a3b8;font-weight:400;font-size:18px">跨场预测市场雷达</span></h1>
+    <p class="sub">同一事件在不同市场常以不同价格交易——有人错了。雷达同时盯住 Polymarket、Kalshi 与 Solana 上的 pm-AMM，用深场地的共识价作公允价，把偏离最大的那家揪出来。</p>
+    <div class="meta">
+      <span class="chip">扫描时间 <b>2026/12/08 10:04:05</b>（台北）</span>
+      <span class="chip">数据来源 <b>Polymarket · Kalshi · pm-AMM devnet</b></span>
+      <span class="chip">pm-AMM <span class="ok">已连通 · 14,344 个 devnet 市场</span></span>
+    </div>
+    <div class="stats">
+      <div class="stat"><div class="v">2365</div><div class="k">扫描报价</div></div>
+      <div class="stat"><div class="v">580</div><div class="k">Polymarket + Kalshi</div></div>
+      <div class="stat"><div class="v">1785</div><div class="k">pm-AMM 报价</div></div>
+      <div class="stat"><div class="v">14</div><div class="k">跨场配对事件</div></div>
+      <div class="stat"><div class="v">4</div><div class="k">当前信号</div></div>
+    </div>
+  </header>
+
+  <section>
+    <h2>当前信号</h2>
+    <p class="sec-note">当某家报价偏离共识公允价超过 max(3 pt， 该场买卖价差 + 1 pt) 即出信号； headline 数字是扣掉价差后的净偏离。</p>
+    
+  <article class="signal sig-no">
+    <div class="signal-head">
+      <span class="signal-action">买入 NO</span>
+      <span class="signal-venue">pm-AMM · Solana</span>
+      
+      
+    </div>
+    <h3 class="signal-question">Will BTC close above $50,000 on Dec 8, 2026?</h3>
+    <div class="signal-numbers">
+      <div class="num"><span class="num-label">该场报价</span><span class="num-value">53.0%</span></div>
+      <div class="num"><span class="num-label">共识公允价</span><span class="num-value">6.6%</span></div>
+      <div class="num num-main"><span class="num-label">原始偏离</span><span class="num-value">-46.4 pt</span></div>
+      <div class="num num-main"><span class="num-label">扣价差后净偏离</span><span class="num-value">-45.4 pt</span></div>
+      <div class="num"><span class="num-label">信号阈值</span><span class="num-value">3.0%</span></div>
+      <div class="num"><span class="num-label">置信度</span><span class="num-value">95%</span></div>
+    </div>
+    <p class="signal-rationale">pmamm prices YES at 0.530 vs fair 0.066 (liquidity-weighted median of 3 venues); raw edge -46.4 pts vs threshold 3.0 pts (spread 0.0 + slippage buffer 1.0); net edge after crossing costs -45.4 pts.</p>
+    <p class="signal-link"><a href="https://solscan.io/account/9j4GFJcy5UZuDgeH5yTWoonYC9m1rXoyov1saSxjUHdb?cluster=devnet" target="_blank" rel="noopener">在 pm-AMM · Solana 查看该市场 ↗</a></p>
+  </article>
+
+  <article class="signal sig-no">
+    <div class="signal-head">
+      <span class="signal-action">买入 NO</span>
+      <span class="signal-venue">pm-AMM · Solana</span>
+      
+      
+    </div>
+    <h3 class="signal-question">Will BTC close above $55,000 on Dec 8?</h3>
+    <div class="signal-numbers">
+      <div class="num"><span class="num-label">该场报价</span><span class="num-value">38.1%</span></div>
+      <div class="num"><span class="num-label">共识公允价</span><span class="num-value">0.2%</span></div>
+      <div class="num num-main"><span class="num-label">原始偏离</span><span class="num-value">-37.9 pt</span></div>
+      <div class="num num-main"><span class="num-label">扣价差后净偏离</span><span class="num-value">-36.9 pt</span></div>
+      <div class="num"><span class="num-label">信号阈值</span><span class="num-value">3.0%</span></div>
+      <div class="num"><span class="num-label">置信度</span><span class="num-value">95%</span></div>
+    </div>
+    <p class="signal-rationale">pmamm prices YES at 0.381 vs fair 0.002 (liquidity-weighted median of 3 venues); raw edge -37.9 pts vs threshold 3.0 pts (spread 0.0 + slippage buffer 1.0); net edge after crossing costs -36.9 pts.</p>
+    <p class="signal-link"><a href="https://solscan.io/account/5t1nYnhMxAAQAd9Z1eyzXz1E1s3QHamZNS2PydGHaTQL?cluster=devnet" target="_blank" rel="noopener">在 pm-AMM · Solana 查看该市场 ↗</a></p>
+  </article>
+
+  <article class="signal sig-no">
+    <div class="signal-head">
+      <span class="signal-action">买入 NO</span>
+      <span class="signal-venue">Kalshi</span>
+      
+      
+    </div>
+    <h3 class="signal-question">Bitcoin price on Dec 8, 2026? — $49,000 or above</h3>
+    <div class="signal-numbers">
+      <div class="num"><span class="num-label">该场报价</span><span class="num-value">14.5%</span></div>
+      <div class="num"><span class="num-label">共识公允价</span><span class="num-value">5.5%</span></div>
+      <div class="num num-main"><span class="num-label">原始偏离</span><span class="num-value">-9.0 pt</span></div>
+      <div class="num num-main"><span class="num-label">扣价差后净偏离</span><span class="num-value">-7.0 pt</span></div>
+      <div class="num"><span class="num-label">信号阈值</span><span class="num-value">3.0%</span></div>
+      <div class="num"><span class="num-label">置信度</span><span class="num-value">64%</span></div>
+    </div>
+    <p class="signal-rationale">kalshi prices YES at 0.145 vs fair 0.055 (liquidity-weighted median of 2 venues); raw edge -9.0 pts vs threshold 3.0 pts (spread 1.0 + slippage buffer 1.0); net edge after crossing costs -7.0 pts.</p>
+    <p class="signal-link"><a href="https://kalshi.com/markets/KXBTCD-26DEC0817" target="_blank" rel="noopener">在 Kalshi 查看该市场 ↗</a></p>
+  </article>
+
+  <article class="signal sig-no">
+    <div class="signal-head">
+      <span class="signal-action">买入 NO</span>
+      <span class="signal-venue">Kalshi</span>
+      
+      
+    </div>
+    <h3 class="signal-question">Bitcoin price on Dec 8, 2026? — $40,000 or above</h3>
+    <div class="signal-numbers">
+      <div class="num"><span class="num-label">该场报价</span><span class="num-value">99.0%</span></div>
+      <div class="num"><span class="num-label">共识公允价</span><span class="num-value">91.0%</span></div>
+      <div class="num num-main"><span class="num-label">原始偏离</span><span class="num-value">-8.0 pt</span></div>
+      <div class="num num-main"><span class="num-label">扣价差后净偏离</span><span class="num-value">-5.0 pt</span></div>
+      <div class="num"><span class="num-label">信号阈值</span><span class="num-value">3.0%</span></div>
+      <div class="num"><span class="num-label">置信度</span><span class="num-value">60%</span></div>
+    </div>
+    <p class="signal-rationale">kalshi prices YES at 0.990 vs fair 0.910 (liquidity-weighted median of 2 venues); raw edge -8.0 pts vs threshold 3.0 pts (spread 2.0 + slippage buffer 1.0); net edge after crossing costs -5.0 pts.</p>
+    <p class="signal-link"><a href="https://kalshi.com/markets/KXBTCD-26DEC0817" target="_blank" rel="noopener">在 Kalshi 查看该市场 ↗</a></p>
+  </article><h2 style="margin-top:26px">历史示例</h2>
+               <p class="sec-note">雷达曾抓到的最强错价——devnet 上的 pm-AMM 市场还停在种子价，而两家真实市场早已达成共识。</p>
+               
+  <article class="signal sig-yes">
+    <div class="signal-head">
+      <span class="signal-action">买入 YES</span>
+      <span class="signal-venue">Kalshi</span>
+      <span class="tag-archive">历史示例 · 2026/12/07 01:06:42</span>
+      
+    </div>
+    <h3 class="signal-question">Ethereum price at Dec 6, 2026 at 1pm EST? — $2,095 or above</h3>
+    <div class="signal-numbers">
+      <div class="num"><span class="num-label">该场报价</span><span class="num-value">0.5%</span></div>
+      <div class="num"><span class="num-label">共识公允价</span><span class="num-value">100.0%</span></div>
+      <div class="num num-main"><span class="num-label">原始偏离</span><span class="num-value">+99.5 pt</span></div>
+      <div class="num num-main"><span class="num-label">扣价差后净偏离</span><span class="num-value">+97.5 pt</span></div>
+      <div class="num"><span class="num-label">信号阈值</span><span class="num-value">3.0%</span></div>
+      <div class="num"><span class="num-label">置信度</span><span class="num-value">80%</span></div>
+    </div>
+    <p class="signal-rationale">kalshi prices YES at 0.005 vs fair 1.000 (liquidity-weighted median of 2 venues); raw edge +99.5 pts vs threshold 3.0 pts (spread 1.0 + slippage buffer 1.0); net edge after crossing costs +97.5 pts.</p>
+    <p class="signal-link"><a href="https://kalshi.com/markets/KXETH-26DEC0613" target="_blank" rel="noopener">在 Kalshi 查看该市场 ↗</a></p>
+  </article>
+  </section>
+
+  <section>
+    <h2>配对事件 · 三方价格对照</h2>
+    <p class="sec-note">按最大偏离排序；「共识价」为流动性加权中位数。pm-AMM 列为空表示该事件在 devnet 上暂无对应市场（只计已挂靠的报价，绝不硬配）。</p>
+    <table>
+      <thead><tr><th>事件</th><th>Polymarket</th><th>Kalshi</th><th>pm-AMM</th><th>共识价</th><th>最大偏离</th></tr></thead>
+      <tbody>
+      <tr>
+        <td class="q">Will the price of Bitcoin be above $50,000 on December 8?</td>
+        <td class="price">6.6%</td>
+        <td class="price">6.5%</td>
+        <td class="price dev">53.0%</td>
+        <td class="price fair">6.6%</td>
+        <td class="price dev">46.4 pt</td>
+      </tr>
+      <tr>
+        <td class="q">Will Bitcoin reach $55,000 on December 7?</td>
+        <td class="price">0.2%</td>
+        <td class="price">0.5%</td>
+        <td class="price dev">38.1%</td>
+        <td class="price fair">0.2%</td>
+        <td class="price dev">37.9 pt</td>
+      </tr>
+      <tr>
+        <td class="q">Will Bitcoin reach $49,000 on December 7?</td>
+        <td class="price">5.5%</td>
+        <td class="price">14.5%</td>
+        <td class="muted">—</td>
+        <td class="price fair">5.5%</td>
+        <td class="price dev">9.0 pt</td>
+      </tr>
+      <tr>
+        <td class="q">Will the price of Bitcoin be above $40,000 on December 11?</td>
+        <td class="price">91.0%</td>
+        <td class="price">99.0%</td>
+        <td class="muted">—</td>
+        <td class="price fair">91.0%</td>
+        <td class="price dev">8.0 pt</td>
+      </tr>
+      <tr>
+        <td class="q">Will Bitcoin reach $51,000 on December 7?</td>
+        <td class="price">0.1%</td>
+        <td class="price">2.5%</td>
+        <td class="muted">—</td>
+        <td class="price fair">0.1%</td>
+        <td class="price ">2.4 pt</td>
+      </tr>
+      <tr>
+        <td class="q">Will the Fed increase interest rates by 25 bps after the December 2026 meeting?</td>
+        <td class="price">97.4%</td>
+        <td class="price">97.5%</td>
+        <td class="price ">95.7%</td>
+        <td class="price fair">97.4%</td>
+        <td class="price ">1.7 pt</td>
+      </tr>
+      <tr>
+        <td class="q">Will Bitcoin reach $52,000 on December 7?</td>
+        <td class="price">0.1%</td>
+        <td class="price">1.5%</td>
+        <td class="muted">—</td>
+        <td class="price fair">0.1%</td>
+        <td class="price ">1.4 pt</td>
+      </tr>
+      <tr>
+        <td class="q">Will the price of Bitcoin be above $52,000 on December 8?</td>
+        <td class="price">1.1%</td>
+        <td class="price">0.5%</td>
+        <td class="muted">—</td>
+        <td class="price fair">1.1%</td>
+        <td class="price ">0.7 pt</td>
+      </tr>
+      <tr>
+        <td class="q">Will Bitcoin reach $53,000 on December 7?</td>
+        <td class="price">0.1%</td>
+        <td class="price">0.5%</td>
+        <td class="muted">—</td>
+        <td class="price fair">0.1%</td>
+        <td class="price ">0.5 pt</td>
+      </tr>
+      <tr>
+        <td class="q">Will the Fed decrease interest rates by 25 bps after the December 2026 meeting?</td>
+        <td class="price">0.1%</td>
+        <td class="price">0.5%</td>
+        <td class="muted">—</td>
+        <td class="price fair">0.5%</td>
+        <td class="price ">0.4 pt</td>
+      </tr>
+      <tr>
+        <td class="q">Will the Fed decrease interest rates by 25 bps after the January 2027 meeting?</td>
+        <td class="price">1.7%</td>
+        <td class="price">1.5%</td>
+        <td class="muted">—</td>
+        <td class="price fair">1.7%</td>
+        <td class="price ">0.2 pt</td>
+      </tr>
+      <tr>
+        <td class="q">Will the price of Bitcoin be above $54,000 on December 8?</td>
+        <td class="price">0.4%</td>
+        <td class="price">0.5%</td>
+        <td class="muted">—</td>
+        <td class="price fair">0.4%</td>
+        <td class="price ">0.1 pt</td>
+      </tr>
+      <tr>
+        <td class="q">Will there be no change in Fed interest rates after the December 2026 meeting?</td>
+        <td class="price">1.5%</td>
+        <td class="price">1.5%</td>
+        <td class="muted">—</td>
+        <td class="price fair">1.5%</td>
+        <td class="price ">0.0 pt</td>
+      </tr>
+      <tr>
+        <td class="q">Will there be no change in Fed interest rates after the January 2027 meeting?</td>
+        <td class="price">41.5%</td>
+        <td class="price">41.5%</td>
+        <td class="muted">—</td>
+        <td class="price fair">41.5%</td>
+        <td class="price ">0.0 pt</td>
+      </tr></tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>方法说明</h2>
+    <div class="method">
+      <b>公允价 = 流动性加权中位数。</b>同一事件在各家报价取中位数，权重按流动性取对数衰减——深场地说了算，浅场地说了不算。这是 token-radar-01「同行隐含估值」思路在预测市场的版本。<br>
+      <b>信号 = 偏离 &gt; max(3 pt, 买卖价差 + 1 pt 滑点缓冲)。</b>价差内的「偏离」不是机会；只有扣掉交易成本后还剩下的净偏离才上榜。<br>
+      <b>报价超 10 分钟未更新即剔出共识</b>并打上超龄标记；配对只认同一事件（实体/执行价/日期锚点 + 硬否决），配不上的市场单独计数。<br>
+      数据来源：Polymarket Gamma API、Kalshi Trade API v2（公开接口，无需 key）、pm-AMM（Solana devnet，@pm-amm/sdk 只读；devnet 为测试数据）。本页为静态快照，<code>npm run dashboard</code> 重新扫描后刷新。
+    </div>
+  </section>
+
+  <footer>
+    Radar Agent — Solana Perps &amp; Prediction Markets Hackathon（提交截止 2026-12-08 16:00 ET）。<br>
+    本页由 <code>npm run dashboard</code> 从扫描快照生成；数据时间 2026/12/08 10:04:05（台北）。pm-AMM 数据来自 Solana devnet，仅用于演示。
+  </footer>
+</div>
+</body>
+</html>
